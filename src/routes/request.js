@@ -7,9 +7,6 @@ const User = require("../models/user");
 
 requestRouter.post("/request/send/:status/:toUserId", userAuth, async (req, res) => {
     try {
-        // const toUserId = req.body.toUserId;
-        // const fromUserId = req.body._id
-        // const status = req.body.status
         const { toUserId } = req.params;
         const fromUserId = req.user._id;
         const status =
@@ -21,20 +18,21 @@ requestRouter.post("/request/send/:status/:toUserId", userAuth, async (req, res)
             return res.status(400).json({ message: "Invalid status type: " + status });
         }
 
-        const toUser = await User.findById(toUserId);
+        if (fromUserId.equals(toUserId)) {
+            return res.status(400).json({ message: "Cannot send a connection request to yourself." });
+        }
+
+        const toUser = await User.findById(toUserId).select("firstName");
         if (!toUser) {
             return res.status(404).json({ message: "User not found!" })
         }
 
-        const existingConnection = await ConnectionRequest.findOne({
+        const existingConnection = await ConnectionRequest.exists({
             $or: [
-                // { fromUserId, toUserId },
-                // { fromUserId: toUserId, toUserId: fromUserId }
-                { fromUserId: userId },
-                { toUserId: userId }
+                { fromUserId, toUserId },
+                { fromUserId: toUserId, toUserId: fromUserId }
             ]
-        }).populate("fromUserId", "firstName lastName photoUrl age gender about")
-            .populate("toUserId", "firstName lastName photoUrl age gender about");
+        });
         if (existingConnection) {
             return res.status(400).send({ message: "Connection Request Already Exist!" })
         }
@@ -42,17 +40,23 @@ requestRouter.post("/request/send/:status/:toUserId", userAuth, async (req, res)
         const connectionRequest = new ConnectionRequest({
             fromUserId,
             toUserId,
+            pairKey: [fromUserId.toString(), toUser._id.toString()].sort().join(":"),
             status
         });
 
         const data = await connectionRequest.save();
 
         res.json({
-            message: req.user.firstname + "is" + status + "in" + toUser.firstName,
+            message: status === "Interested"
+                ? `Connection request sent to ${toUser.firstName}.`
+                : `Ignored ${toUser.firstName}.`,
             data
         })
 
     } catch (err) {
+        if (err.code === 11000 && err.keyPattern?.pairKey) {
+            return res.status(400).json({ message: "Connection Request Already Exist!" });
+        }
         res.status(400).send("Error:" + err.message)
     }
 })

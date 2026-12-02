@@ -1,6 +1,8 @@
 const mongoose = require("mongoose");
 
 const connectionRequestSchema = new mongoose.Schema({
+    // Existing requests predate this key and are still checked by both participant IDs.
+    pairKey: { type: String, unique: true, sparse: true, select: false },
     fromUserId: {
         type: mongoose.Schema.Types.ObjectId,
         required: true,
